@@ -1,0 +1,19 @@
+name: CodeWiki
+description: Generate and publish repository documentation with the Codex SDK
+inputs:
+  api_key:
+    description: OpenAI API key
+    required: true
+  github_token:
+    description: Token with contents write permission for the checked-out repository
+    required: true
+  output_dir:
+    description: Documentation directory relative to the repository root
+    default: docs
+  instructions:
+    description: Inline instructions for Codex
+  instructions_file:
+    description: Repository-relative path to a Markdown instructions file
+runs:
+  using: node24
+  main: dist/index.js
