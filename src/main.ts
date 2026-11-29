@@ -113,6 +113,7 @@ async function generate(before: string, after: string, apiKey: string) {
     };
     const codex = new Codex(options);
     const thread = codex.startThread({
+      model: core.getInput('model') || undefined,
       workingDirectory: root,
       sandboxMode: 'workspace-write',
       approvalPolicy: 'never',

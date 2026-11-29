@@ -14,6 +14,8 @@ inputs:
     description: Inline instructions for Codex
   instructions_file:
     description: Repository-relative path to a Markdown instructions file
+  model:
+    description: Codex model ID (uses the Codex default when omitted)
 runs:
   using: node24
   main: dist/index.js

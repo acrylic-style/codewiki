@@ -28878,6 +28878,7 @@ async function generate(before, after, apiKey) {
         };
         const codex = new Codex(options);
         const thread = codex.startThread({
+            model: getInput('model') || undefined,
             workingDirectory: root,
             sandboxMode: 'workspace-write',
             approvalPolicy: 'never',

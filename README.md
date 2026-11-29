@@ -38,6 +38,7 @@ jobs:
           api_key: ${{ secrets.OPENAI_API_KEY }}
           github_token: ${{ github.token }}
           output_dir: ${{ inputs.output_dir || vars.CODEWIKI_OUTPUT_DIR || 'docs' }}
+          model: ${{ vars.CODEWIKI_MODEL }}
           instructions: |
             Keep the documentation accurate and concise.
           # instructions_file: .github/codewiki-instructions.md
@@ -50,6 +51,7 @@ jobs:
 | `output_dir` | リポジトリ内の出力先。既定値は `docs`。上記例ではリポジトリ変数 `CODEWIKI_OUTPUT_DIR` を使い、手動実行時の入力で上書きできます。 |
 | `instructions` | YAML に直接書く複数行の指示。 |
 | `instructions_file` | 指示を書いた Markdown ファイルのリポジトリ相対パス。両方を指定するとインライン、ファイルの順で渡します。 |
+| `model` | 使用する Codex モデルの ID。直接指定するか、上記例のようにリポジトリ変数から渡せます。省略または空欄の場合は Codex の既定のモデル選択に従います。 |
 
 出力先に追跡済みファイルがなければ、現行ソースから初期ドキュメントを生成します。push 元のコミットを取得できる場合はそのコミットからの差分を参照し、手動実行などでは現行ソースと直近のログを参照します。出力先に Git の差分がある場合だけコミットして、実行対象のブランチへ push します。指定外の変更を検出すると停止します。ブランチのルールでトークンによる直接 push が許可されている必要があります。
 
