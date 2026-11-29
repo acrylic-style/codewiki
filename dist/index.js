@@ -33,7 +33,7 @@ import require$$5$3 from 'string_decoder';
 import 'child_process';
 import 'timers';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { realpathSync, readFileSync, mkdtempSync, copyFileSync, rmSync, lstatSync } from 'node:fs';
+import { realpathSync, readFileSync, mkdtempSync, mkdirSync, lstatSync, rmSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -28801,28 +28801,29 @@ function repositoryPath(value) {
     }
     return relative;
 }
-function checkOutputPath(filenames) {
+function checkOutputPath(filenames, directory = root, output = outputDir) {
     for (const filename of filenames) {
-        let current = root;
+        let current = directory;
         const components = filename.split('/');
         for (const [index, component] of components.entries()) {
             current = path.join(current, component);
             const info = lstatSync(current, { throwIfNoEntry: false });
             if (!info)
                 break;
-            const mustBeDirectory = index < components.length - 1 || filename === outputDir;
+            const mustBeDirectory = index < components.length - 1 || filename === output;
             if (mustBeDirectory ? !info.isDirectory() : !info.isFile()) {
-                throw new Error(`Invalid documentation path: ${path.relative(root, current)}`);
+                throw new Error(`Invalid documentation path: ${path.relative(directory, current)}`);
             }
         }
     }
 }
-function changedPaths() {
-    return git(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'])
+function changedPaths(runGit = git) {
+    return runGit(['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames'])
         .split('\0').filter(Boolean).map((entry) => entry.slice(3));
 }
-async function generate(before, after, apiKey) {
-    checkOutputPath([outputDir]);
+async function generate(before, after, apiKey, wiki) {
+    if (!wiki)
+        checkOutputPath([outputDir]);
     const instructionFile = getInput('instructions_file');
     const inline = getInput('instructions');
     let fileInstructions = '';
@@ -28833,7 +28834,7 @@ async function generate(before, after, apiKey) {
     }
     const hasBefore = /^[a-f0-9]{40}$/.test(before) && !/^0+$/.test(before) &&
         spawnSync('git', ['cat-file', '-e', `${before}^{commit}`], { stdio: 'ignore' }).status === 0;
-    const hasDocs = Boolean(git(['ls-tree', '-r', '--name-only', 'HEAD', '--', outputPathspec]).trim());
+    const hasDocs = wiki?.hasDocs ?? Boolean(git(['ls-tree', '-r', '--name-only', 'HEAD', '--', outputPathspec]).trim());
     const history = hasBefore
         ? git(['log', '-100', '--no-notes', '--format=%h %s', `${before}..${after}`])
         : git(['log', '-30', '--no-notes', '--format=%h %s', after]);
@@ -28842,7 +28843,8 @@ async function generate(before, after, apiKey) {
             git(['diff', '--stat=100,60,100', before, after])
         : 'Review the current source as a baseline. No usable push starting commit was supplied.';
     const prompt = [
-        `Maintain project documentation in the repository-relative directory ${JSON.stringify(outputDir)}.`,
+        wiki ? `Maintain the GitHub Wiki pages in ${JSON.stringify(wiki.pages)}. Use the current repository as the source. Keep Wiki pages at the root of that directory and use Home.md for the landing page.` :
+            `Maintain project documentation in the repository-relative directory ${JSON.stringify(outputDir)}.`,
         hasDocs ? 'Update the existing documentation using the current source.' :
             'Create the documentation directory and write an initial set from the current source.',
         'Only edit regular documentation files inside that directory. Leave all other paths and Git state untouched.',
@@ -28880,6 +28882,7 @@ async function generate(before, after, apiKey) {
         const thread = codex.startThread({
             model: getInput('model') || undefined,
             workingDirectory: root,
+            additionalDirectories: wiki ? [wiki.pages] : undefined,
             sandboxMode: 'workspace-write',
             approvalPolicy: 'never',
             networkAccessEnabled: false,
@@ -28905,35 +28908,87 @@ function publish(head, ref, remote, token) {
         return;
     }
     git(['add', '-A', '--', outputPathspec]);
-    if (!git(['diff', '--cached', '--name-only', '-z']))
+    commitAndPush(git, ref, remote, authenticatedGit(remote, token));
+}
+function commitAndPush(runGit, ref, remote, auth) {
+    if (!runGit(['diff', '--cached', '--name-only', '-z']))
         return;
-    git([
+    runGit([
         '-c', 'core.hooksPath=/dev/null',
         '-c', 'user.name=github-actions[bot]',
         '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
         'commit', '-m', 'docs: update documentation with CodeWiki',
     ], { stdio: 'inherit' });
+    runGit(['-c', 'core.hooksPath=/dev/null', 'push', remote.href, `HEAD:${ref}`], { ...auth, stdio: 'inherit' });
+}
+function authenticatedGit(remote, token) {
     const authorization = Buffer.from(`x-access-token:${token}`).toString('base64');
     setSecret(authorization);
-    git(['-c', 'core.hooksPath=/dev/null', '-c', 'http.followRedirects=false',
-        'push', remote.href, `HEAD:${ref}`], {
+    return {
         env: {
             ...process.env,
             GIT_TERMINAL_PROMPT: '0',
-            GIT_CONFIG_COUNT: '2',
+            GIT_CONFIG_COUNT: '3',
             GIT_CONFIG_KEY_0: 'http.extraHeader',
             GIT_CONFIG_VALUE_0: '',
             GIT_CONFIG_KEY_1: `http.${remote.href}.extraHeader`,
             GIT_CONFIG_VALUE_1: `Authorization: Basic ${authorization}`,
+            GIT_CONFIG_KEY_2: 'http.followRedirects',
+            GIT_CONFIG_VALUE_2: 'false',
         },
-        stdio: 'inherit',
-    });
+    };
+}
+async function updateWiki(remote, token, before, head, apiKey) {
+    const directory = mkdtempSync(path.join(process.env.RUNNER_TEMP || tmpdir(), 'codewiki-wiki-'));
+    const checkout = path.join(directory, 'checkout');
+    const pages = path.join(directory, 'pages');
+    const auth = authenticatedGit(remote, token);
+    try {
+        try {
+            git(['clone', '--no-checkout', '--', remote.href, checkout], auth);
+        }
+        catch (cause) {
+            throw new Error('Could not clone the GitHub Wiki. Enable Wikis, create the first page on GitHub, and check token access.', { cause });
+        }
+        const ref = git(['-C', checkout, 'symbolic-ref', 'HEAD']).trim();
+        const wikiGit = (args, options) => git(['--git-dir', path.join(checkout, '.git'), '--work-tree', pages, ...args], { ...options, cwd: pages });
+        mkdirSync(pages);
+        wikiGit(['read-tree', 'HEAD']);
+        const tracked = wikiGit(['ls-files', '--stage', '-z']).split('\0').filter(Boolean);
+        if (tracked.some((entry) => !/^100(?:644|755) /.test(entry))) {
+            throw new Error('The GitHub Wiki must contain only regular files.');
+        }
+        wikiGit(['checkout-index', '--all']);
+        await generate(before, head, apiKey, { pages, hasDocs: tracked.length > 0 });
+        if (git(['rev-parse', 'HEAD']).trim() !== head || changedPaths().length) {
+            throw new Error('CodeWiki found changes in the source checkout.');
+        }
+        if (!lstatSync(pages).isDirectory())
+            throw new Error('The Wiki output must be a directory.');
+        const changes = changedPaths(wikiGit);
+        checkOutputPath(changes, pages, '');
+        if (!changes.length) {
+            info('No Wiki changes.');
+            return;
+        }
+        wikiGit(['add', '-A']);
+        commitAndPush(wikiGit, ref, remote, auth);
+    }
+    finally {
+        rmSync(directory, { recursive: true, force: true });
+    }
 }
 async function run() {
     root = realpathSync(git(['rev-parse', '--show-toplevel']).trimEnd());
     process.chdir(root);
-    outputDir = repositoryPath(getInput('output_dir') || 'docs');
-    outputPathspec = `:(top,literal)${outputDir}`;
+    const target = getInput('publish_target') || 'repository';
+    if (target !== 'repository' && target !== 'wiki') {
+        throw new Error('publish_target must be repository or wiki.');
+    }
+    if (target === 'repository') {
+        outputDir = repositoryPath(getInput('output_dir') || 'docs');
+        outputPathspec = `:(top,literal)${outputDir}`;
+    }
     const apiKey = getInput('api_key', { required: true });
     const token = getInput('github_token', { required: true });
     setSecret(apiKey);
@@ -28945,7 +29000,7 @@ async function run() {
         !/^[\w.-]+\/[\w.-]+$/.test(repository)) {
         throw new Error('CodeWiki requires a branch workflow and its repository checkout.');
     }
-    const remote = new URL(`/${repository}.git`, process.env.GITHUB_SERVER_URL);
+    const remote = new URL(`/${repository}${target === 'wiki' ? '.wiki' : ''}.git`, process.env.GITHUB_SERVER_URL);
     if (remote.protocol !== 'https:')
         throw new Error('GitHub must use HTTPS.');
     if (git(['rev-parse', 'HEAD']).trim() !== head || changedPaths().length) {
@@ -28954,6 +29009,10 @@ async function run() {
     const event = process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_EVENT_PATH
         ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
         : {};
+    if (target === 'wiki') {
+        await updateWiki(remote, token, event.before ?? '', head, apiKey);
+        return;
+    }
     await generate(event.before ?? '', head, apiKey);
     publish(head, ref, remote, token);
 }

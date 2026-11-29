@@ -4,17 +4,13 @@ Codex SDK でコミット履歴と現行ソースからドキュメントを作�
 
 ## 利用方法
 
-対象リポジトリの Actions Secrets に `OPENAI_API_KEY` を登録してください。以下を `.github/workflows/codewiki.yml` に配置し、`OWNER/codewiki@REF` を CodeWiki のリポジトリと、`dist/index.js` を含むコミット SHA またはタグに置き換えます。このリポジトリ内からは `uses: ./` で実行できます。
+Wiki に公開する場合は、対象リポジトリで Wikis を有効にし、GitHub の Wiki タブから最初のページを作成してください。対象リポジトリの Actions Secrets に `OPENAI_API_KEY` を登録してください。以下を `.github/workflows/codewiki.yml` に配置し、`OWNER/codewiki@REF` を CodeWiki のリポジトリと、`dist/index.js` を含むコミット SHA またはタグに置き換えます。このリポジトリ内からは `uses: ./` で実行できます。
 
 ```yaml
 name: CodeWiki
 on:
   push:
   workflow_dispatch:
-    inputs:
-      output_dir:
-        description: Documentation directory relative to the repository root
-        type: string
 
 permissions:
   contents: write
@@ -37,7 +33,7 @@ jobs:
         with:
           api_key: ${{ secrets.OPENAI_API_KEY }}
           github_token: ${{ github.token }}
-          output_dir: ${{ inputs.output_dir || vars.CODEWIKI_OUTPUT_DIR || 'docs' }}
+          publish_target: wiki
           model: ${{ vars.CODEWIKI_MODEL }}
           instructions: |
             Keep the documentation accurate and concise.
@@ -48,12 +44,15 @@ jobs:
 | --- | --- |
 | `api_key` | Codex SDK に渡す OpenAI API キー。 |
 | `github_token` | ドキュメントのコミットを push するトークン。 |
-| `output_dir` | リポジトリ内の出力先。既定値は `docs`。上記例ではリポジトリ変数 `CODEWIKI_OUTPUT_DIR` を使い、手動実行時の入力で上書きできます。 |
+| `publish_target` | `wiki` は同じリポジトリの GitHub Wiki、`repository` はワークフローの実行ブランチ。省略時は `repository`。 |
+| `output_dir` | `repository` 用の出力先。既定値は `docs`。`wiki` では Wiki リポジトリのルートに公開します。 |
 | `instructions` | YAML に直接書く複数行の指示。 |
 | `instructions_file` | 指示を書いた Markdown ファイルのリポジトリ相対パス。両方を指定するとインライン、ファイルの順で渡します。 |
 | `model` | 使用する Codex モデルの ID。直接指定するか、上記例のようにリポジトリ変数から渡せます。省略または空欄の場合は Codex の既定のモデル選択に従います。 |
 
-出力先に追跡済みファイルがなければ、現行ソースから初期ドキュメントを生成します。push 元のコミットを取得できる場合はそのコミットからの差分を参照し、手動実行などでは現行ソースと直近のログを参照します。出力先に Git の差分がある場合だけコミットして、実行対象のブランチへ push します。指定外の変更を検出すると停止します。ブランチのルールでトークンによる直接 push が許可されている必要があります。
+`publish_target: wiki` では、Wiki の既存ページを読み込んで更新し、変更がある場合だけ Wiki のデフォルトブランチに push します。認証には上記の `contents: write` と `github.token` を使います。
+
+出力先に追跡済みファイルがなければ、現行ソースから初期ドキュメントを生成します。push 元のコミットを取得できる場合はそのコミットからの差分を参照し、手動実行などでは現行ソースと直近のログを参照します。出力先に Git の差分がある場合だけコミットして、公開先のブランチへ push します。指定外の変更を検出すると停止します。ブランチのルールでトークンによる直接 push が許可されている必要があります。
 
 ## 開発
 

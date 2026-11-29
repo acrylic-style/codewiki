@@ -8,8 +8,11 @@ inputs:
     description: Token with contents write permission for the checked-out repository
     required: true
   output_dir:
-    description: Documentation directory relative to the repository root
+    description: Documentation directory relative to the repository root (repository target only)
     default: docs
+  publish_target:
+    description: Publish to the source repository branch or its GitHub Wiki (repository or wiki)
+    default: repository
   instructions:
     description: Inline instructions for Codex
   instructions_file:

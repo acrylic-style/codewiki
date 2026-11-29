@@ -3,10 +3,6 @@ name: CodeWiki
 on:
   push:
   workflow_dispatch:
-    inputs:
-      output_dir:
-        description: Documentation directory relative to the repository root
-        type: string
 
 permissions:
   contents: write
@@ -31,7 +27,7 @@ jobs:
           api_key: ${{ secrets.OPENAI_API_KEY }}
           model: gpt-6.2-sol
           github_token: ${{ github.token }}
-          output_dir: ${{ inputs.output_dir || vars.CODEWIKI_OUTPUT_DIR || 'docs' }}
+          publish_target: wiki
           instructions: |
             Keep the documentation accurate and concise.
             Document behavior, configuration, and usage supported by the current source.
