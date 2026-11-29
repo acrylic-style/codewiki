@@ -2,7 +2,6 @@ import * as core from '@actions/core';
 import type { CodexOptions } from '@openai/codex-sdk';
 import { execFileSync, spawnSync, type ExecFileSyncOptionsWithStringEncoding } from 'node:child_process';
 import { copyFileSync, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -98,15 +97,15 @@ async function generate(before: string, after: string, apiKey: string) {
   }
 
   try {
-    for (const filename of ['package.json', 'package-lock.json']) {
+    for (const filename of ['package.json', 'package-lock.json', 'load-sdk.mjs']) {
       copyFileSync(path.join(runtime, filename), path.join(installation, filename));
     }
     execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], {
       cwd: installation, env: childEnv, stdio: 'inherit',
     });
-    const require = createRequire(path.join(installation, 'package.json'));
-    const sdkPath = pathToFileURL(require.resolve('@openai/codex-sdk')).href;
-    const { Codex }: typeof import('@openai/codex-sdk') = await import(sdkPath);
+    const loaderUrl = pathToFileURL(path.join(installation, 'load-sdk.mjs'));
+    const { Codex }: Pick<typeof import('@openai/codex-sdk'), 'Codex'> =
+      await import(loaderUrl.href);
     const options: CodexOptions = {
       apiKey,
       env: childEnv,

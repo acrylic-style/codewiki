@@ -34,7 +34,6 @@ import 'child_process';
 import 'timers';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { realpathSync, readFileSync, mkdtempSync, copyFileSync, rmSync, lstatSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -28864,15 +28863,14 @@ async function generate(before, after, apiKey) {
             childEnv[name] = value;
     }
     try {
-        for (const filename of ['package.json', 'package-lock.json']) {
+        for (const filename of ['package.json', 'package-lock.json', 'load-sdk.mjs']) {
             copyFileSync(path.join(runtime, filename), path.join(installation, filename));
         }
         execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], {
             cwd: installation, env: childEnv, stdio: 'inherit',
         });
-        const require = createRequire(path.join(installation, 'package.json'));
-        const sdkPath = pathToFileURL(require.resolve('@openai/codex-sdk')).href;
-        const { Codex } = await import(sdkPath);
+        const loaderUrl = pathToFileURL(path.join(installation, 'load-sdk.mjs'));
+        const { Codex } = await import(loaderUrl.href);
         const options = {
             apiKey,
             env: childEnv,
