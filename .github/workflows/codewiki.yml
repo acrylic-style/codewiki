@@ -29,6 +29,7 @@ jobs:
       - uses: ./
         with:
           api_key: ${{ secrets.OPENAI_API_KEY }}
+          model: gpt-6.2-sol
           github_token: ${{ github.token }}
           output_dir: ${{ inputs.output_dir || vars.CODEWIKI_OUTPUT_DIR || 'docs' }}
           instructions: |
