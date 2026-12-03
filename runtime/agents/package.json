@@ -1,0 +1,1 @@
+{"name":"codewiki-agents-runtime","private":true,"dependencies":{"@openai/agents":"0.23.1","zod":"^4.0.0"}}

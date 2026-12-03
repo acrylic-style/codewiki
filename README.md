@@ -34,6 +34,7 @@ jobs:
           api_key: ${{ secrets.OPENAI_API_KEY }}
           github_token: ${{ github.token }}
           publish_target: wiki
+          # backend: agents
           model: ${{ vars.CODEWIKI_MODEL }}
           instructions: |
             Keep the documentation accurate and concise.
@@ -48,7 +49,8 @@ jobs:
 | `output_dir` | `repository` 用の出力先。既定値は `docs`。`wiki` では Wiki リポジトリのルートに公開します。 |
 | `instructions` | YAML に直接書く複数行の指示。 |
 | `instructions_file` | 指示を書いた Markdown ファイルのリポジトリ相対パス。両方を指定するとインライン、ファイルの順で渡します。 |
-| `model` | 使用する Codex モデルの ID。直接指定するか、上記例のようにリポジトリ変数から渡せます。省略または空欄の場合は Codex の既定のモデル選択に従います。 |
+| `backend` | `codex`（既定）または `agents`（OpenAI Agents SDK）。 |
+| `model` | 使用するバックエンドが対応するモデル ID。省略または空欄の場合はそのバックエンドの既定値を使います。 |
 
 `publish_target: wiki` では、Wiki の既存ページを読み込んで更新し、変更がある場合だけ Wiki のデフォルトブランチに push します。認証には上記の `contents: write` と `github.token` を使います。
 
@@ -57,3 +59,9 @@ jobs:
 ## 開発
 
 Node.js 24 で `npm ci`、`npm run typecheck`、`npm run bundle` を実行してください。Action を公開するコミットには `dist/index.js` を含めます。Codex SDK とプラットフォーム固有の CLI は、実行時に `runtime/package-lock.json` に従って一時ディレクトリへインストールします。
+
+## Agents SDK バックエンド
+
+既存の `with:` に `backend: agents` を追加すると、Agents SDK でドキュメントを生成します。API クレジットを使う場合は、対象の API 組織のプロジェクトキーを `api_key` に渡してください。
+
+エージェントは読み取りツールで必要なソース、差分、既存ページを範囲指定して取得します。最大 24 ターンで更新案を返し、Action が Markdown の出力パスを検証してから保存・公開します。このバックエンドの更新案は Markdown の追加・更新に対応します。Wiki モードでは Wiki のルートに保存します。

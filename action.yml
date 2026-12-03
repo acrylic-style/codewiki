@@ -18,7 +18,10 @@ inputs:
   instructions_file:
     description: Repository-relative path to a Markdown instructions file
   model:
-    description: Codex model ID (uses the Codex default when omitted)
+    description: Model ID (uses the selected backend's default when omitted)
+  backend:
+    description: Documentation generation backend (codex or agents)
+    default: codex
 runs:
   using: node24
   main: dist/index.js

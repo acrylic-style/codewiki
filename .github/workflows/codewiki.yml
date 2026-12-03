@@ -25,6 +25,7 @@ jobs:
       - uses: ./
         with:
           api_key: ${{ secrets.OPENAI_API_KEY }}
+          backend: agents
           model: gpt-6.2-sol
           github_token: ${{ github.token }}
           publish_target: wiki
